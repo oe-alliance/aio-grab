@@ -170,6 +170,7 @@ void getvideo_hisi(unsigned char *video, int *xres, int *yres);
 static int hisi_uses_chip_backend(void);
 static int hisi_uses_composited_snapshot(void);
 void getvideo(unsigned char *video, int *xres, int *yres);
+static void getvideo_gtx(unsigned char *video, int *xres, int *yres);
 void getvideo2(unsigned char *video, int *xres, int *yres);
 void getosd(unsigned char *osd, int *xres, int *yres);
 void smooth_resize(const unsigned char *source, unsigned char *dest, int xsource, int ysource, int xdest, int ydest, int colors); 
@@ -182,9 +183,9 @@ static int grab_ffmpeg_snapshot(const char *filename, int video_only, int osd_on
 static int grab_ffmpeg_getvideo_frame(unsigned char *video, int *xres, int *yres, int width, const char *input_override);
 
 #if !defined(__sh__)
-static enum {UNKNOWN, DMNEW, WETEK, AZBOX863x, AZBOX865x, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
+static enum {UNKNOWN, DMNEW, GTXCOMBO, WETEK, AZBOX863x, AZBOX865x, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
 #else
-static enum {UNKNOWN, DMNEW, WETEK, AZBOX863x, AZBOX865x, ST, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
+static enum {UNKNOWN, DMNEW, GTXCOMBO, WETEK, AZBOX863x, AZBOX865x, ST, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
 #endif
 
 static int stb_supports_uhd_grab_buffers(void)
@@ -1815,6 +1816,11 @@ int main(int argc, char **argv)
 			char buf[32];
 			while (fgets(buf, sizeof(buf), file))
 			{
+				if (strcmp(buf,"gtxcombo\n") == 0 || strcmp(buf,"gtxcombo") == 0)
+				{
+					stb_type = GTXCOMBO;
+					break;
+				}
 				if (strcasestr(buf,"osmio4k"))
 				{
 					stb_type = BRCM72604VU;
@@ -2434,7 +2440,10 @@ int main(int argc, char **argv)
 		}
 		else
 		{
-			getvideo(video,&xres_v,&yres_v);
+			if (stb_type == GTXCOMBO)
+				getvideo_gtx(video, &xres_v, &yres_v);
+			else
+				getvideo(video,&xres_v,&yres_v);
 		}
 	}
 
@@ -4070,6 +4079,50 @@ static void grab_brcm7439_unstripe(const unsigned char *src, int row_bytes, int 
 			x = tenbit ? grab_brcm7439_put10(row, out, x, width) : grab_brcm7439_put8(row, out, x, width);
 		}
 	}
+}
+
+static void getvideo_gtx(unsigned char *video, int *xres, int *yres)
+{
+	int w, h, out_w = 0, out_h = 0;
+	*xres = *yres = 0;
+	if (grab_read_current_video_size(&w, &h) < 0 || w > 8192 || h > 8192)
+		return;
+	if (w > 1920) {
+		h = (int)((long long)h * 1920 / w);
+		w = 1920;
+	}
+	if (h > 1080) {
+		w = (int)((long long)w * 1080 / h);
+		h = 1080;
+	}
+	/* GE2D writes whole canvas rows. Align the 24-bit stride to 32 bytes. */
+	w &= ~31;
+	if (w <= 0 || h <= 0)
+		return;
+
+	int fd = open("/dev/amvideocap0", O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	size_t bytes = (size_t)w * h * 3;
+	/* On this SM1 driver the SET ioctls take values, the GETs take pointers.
+	 * GE2D's little-endian S24_RGB buffer is in grab's BGR byte order. */
+	if (ioctl(fd, _IOW('V', 1, int), 0x01000200UL) == 0 &&
+	    ioctl(fd, _IOW('V', 2, int), (unsigned long)w) == 0 &&
+	    ioctl(fd, _IOW('V', 3, int), (unsigned long)h) == 0 &&
+	    ioctl(fd, _IOW('V', 5, unsigned long long), 300UL) == 0) {
+		ssize_t got;
+		do {
+			got = read(fd, video, bytes);
+		} while (got < 0 && errno == EINTR);
+		if (got == (ssize_t)bytes &&
+		    ioctl(fd, _IOR('V', 0x11, int), &out_w) == 0 &&
+		    ioctl(fd, _IOR('V', 0x12, int), &out_h) == 0 &&
+		    out_w == w && out_h == h) {
+			*xres = w;
+			*yres = h;
+		}
+	}
+	close(fd);
 }
 
 void getvideo(unsigned char *video, int *xres, int *yres)
