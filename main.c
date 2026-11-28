@@ -1816,7 +1816,8 @@ int main(int argc, char **argv)
 			char buf[32];
 			while (fgets(buf, sizeof(buf), file))
 			{
-				if (strcmp(buf,"gtxcombo\n") == 0 || strcmp(buf,"gtxcombo") == 0)
+				buf[strcspn(buf, "\r\n")] = '\0';
+				if (strcmp(buf, "gtcombo") == 0 || strcmp(buf, "gtxcombo") == 0)
 				{
 					stb_type = GTXCOMBO;
 					break;
