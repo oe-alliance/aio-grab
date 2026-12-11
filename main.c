@@ -44,6 +44,7 @@ Feel free to use the code for your own projects. See LICENSE file for details.
 #include <linux/types.h>
 #include <linux/fb.h>
 #include <linux/videodev2.h>
+#include <linux/dma-buf.h>
 #include <poll.h>
 #include <sys/stat.h>
 #include <stdbool.h>
@@ -171,6 +172,8 @@ static int hisi_uses_chip_backend(void);
 static int hisi_uses_composited_snapshot(void);
 void getvideo(unsigned char *video, int *xres, int *yres);
 static void getvideo_gtx(unsigned char *video, int *xres, int *yres);
+static void getvideo_dreamvideo(unsigned char *video, int *xres, int *yres);
+static int dreamvideo_grab_available(void);
 void getvideo2(unsigned char *video, int *xres, int *yres);
 void getosd(unsigned char *osd, int *xres, int *yres);
 void smooth_resize(const unsigned char *source, unsigned char *dest, int xsource, int ysource, int xdest, int ydest, int colors); 
@@ -183,9 +186,9 @@ static int grab_ffmpeg_snapshot(const char *filename, int video_only, int osd_on
 static int grab_ffmpeg_getvideo_frame(unsigned char *video, int *xres, int *yres, int width, const char *input_override);
 
 #if !defined(__sh__)
-static enum {UNKNOWN, DMNEW, GTXCOMBO, WETEK, AZBOX863x, AZBOX865x, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
+static enum {UNKNOWN, DMNEW, GTXCOMBO, WETEK, DREAMVIDEO, AZBOX863x, AZBOX865x, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
 #else
-static enum {UNKNOWN, DMNEW, GTXCOMBO, WETEK, AZBOX863x, AZBOX865x, ST, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
+static enum {UNKNOWN, DMNEW, GTXCOMBO, WETEK, DREAMVIDEO, AZBOX863x, AZBOX865x, ST, PALLAS, VULCAN, XILLEON, BRCM7400, BRCM7401, BRCM7405, BRCM7325, BRCM7335, BRCM7346, BRCM7358, BRCM7362, BRCM7241, BRCM7251, BRCM7252, BRCM7252S, BRCM7356, BRCM7424, BRCM7425, BRCM7435, BRCM7444, BRCM7552, BRCM7581, BRCM7583, BRCM7584, BRCM72604VU, BRCM72604, BRCM7278, BRCM75845, BRCM7366, BRCM73625, BRCM73565, BRCM7439DAGS, BRCM7439, HISIL_ARM, HISI_3716MV410, HISI_3716MV430, HISI_3798CV200, HISI_3798MV200, HISI_3798MV300} stb_type = UNKNOWN;
 #endif
 
 static int stb_supports_uhd_grab_buffers(void)
@@ -2146,6 +2149,9 @@ int main(int argc, char **argv)
 		}
 	}
 
+	if (stb_type == UNKNOWN && dreamvideo_grab_available())
+		stb_type = DREAMVIDEO;
+
 	if (stb_type == UNKNOWN)
 	{
 		fprintf(stderr, "unknown stb type we can only capture osd\n");
@@ -2443,6 +2449,8 @@ int main(int argc, char **argv)
 		{
 			if (stb_type == GTXCOMBO)
 				getvideo_gtx(video, &xres_v, &yres_v);
+			else if (stb_type == DREAMVIDEO)
+				getvideo_dreamvideo(video, &xres_v, &yres_v);
 			else
 				getvideo(video,&xres_v,&yres_v);
 		}
@@ -4124,6 +4132,172 @@ static void getvideo_gtx(unsigned char *video, int *xres, int *yres)
 		}
 	}
 	close(fd);
+}
+
+/*
+ * dreamvideo (mainline meson-drm, WeTek Play2): DREAMVIDEO_GRAB hands out
+ * the picture on the screen as dma-bufs of NV12/NV21.
+ */
+struct dreamvideo_grab_frame {
+	uint64_t cookie;
+	uint64_t pts;
+	uint32_t duration;
+	uint32_t fourcc;
+	uint32_t width;
+	uint32_t height;
+	int32_t fd[2];
+	uint32_t offset[2];
+	uint32_t pitch[2];
+	uint32_t crop_left;
+	uint32_t crop_top;
+	uint32_t crop_width;
+	uint32_t crop_height;
+	uint32_t flags;
+	uint32_t clear_seq;
+	uint32_t reserved[4];
+};
+
+#define DREAMVIDEO_GRAB _IOR('o', 0xdf, struct dreamvideo_grab_frame)
+#define DREAMVIDEO_DEV "/dev/dvb/adapter0/video0"
+#define DRM_FOURCC_NV21 0x3132564e	/* 'NV21' */
+
+/* 1 if the video device answers DREAMVIDEO_GRAB (a picture or none yet) */
+static int dreamvideo_grab_available(void)
+{
+	struct dreamvideo_grab_frame f;
+	int fd = open(DREAMVIDEO_DEV, O_RDONLY | O_CLOEXEC);
+	int ok = 0;
+
+	if (fd < 0)
+		return 0;
+	memset(&f, 0, sizeof(f));
+	if (ioctl(fd, DREAMVIDEO_GRAB, &f) == 0) {
+		ok = 1;
+		close(f.fd[0]);
+		if (f.fd[1] >= 0)
+			close(f.fd[1]);
+	} else if (errno == ENODATA) {
+		ok = 1;
+	}
+	close(fd);
+	return ok;
+}
+
+static void getvideo_dreamvideo(unsigned char *video, int *xres, int *yres)
+{
+	struct dreamvideo_grab_frame f;
+	const unsigned char *map[2] = { NULL, NULL };
+	size_t maplen[2] = { 0, 0 };
+	int fd, i, n, x, y, w, h, shift;
+	int swap;
+	unsigned char *copy = NULL;
+	size_t ysize, csize;
+
+	*xres = *yres = 0;
+	fd = open(DREAMVIDEO_DEV, O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return;
+	memset(&f, 0, sizeof(f));
+	if (ioctl(fd, DREAMVIDEO_GRAB, &f) < 0) {
+		if (!quiet)
+			fprintf(stderr, "no picture on the video layer\n");
+		close(fd);
+		return;
+	}
+	close(fd);
+
+	n = f.fd[1] >= 0 ? 2 : 1;
+	for (i = 0; i < n; i++) {
+		off_t len = lseek(f.fd[i], 0, SEEK_END);
+		if (len <= 0)
+			goto out;
+		map[i] = mmap(NULL, len, PROT_READ, MAP_SHARED, f.fd[i], 0);
+		if (map[i] == MAP_FAILED) {
+			map[i] = NULL;
+			goto out;
+		}
+		maplen[i] = len;
+	}
+
+	const unsigned char *luma = map[0] + f.offset[0];
+	const unsigned char *chroma = (n == 2 ? map[1] : map[0]) + f.offset[1];
+	int cl = f.crop_left & ~1, ct = f.crop_top & ~1;
+	int cw = f.crop_width ? (int)f.crop_width : (int)f.width;
+	int ch = f.crop_height ? (int)f.crop_height : (int)f.height;
+
+	if ((size_t)f.offset[0] + (size_t)f.pitch[0] * f.height > maplen[0] ||
+	    (size_t)f.offset[1] + (size_t)f.pitch[1] * (f.height / 2) > maplen[n - 1])
+		goto out;
+
+	/* the grab buffers hold 1920x1080: halve 2160p sources */
+	shift = (cw > 1920 || ch > 1080) ? 1 : 0;
+	w = (cw >> shift) & ~1;
+	h = (ch >> shift) & ~1;
+	swap = f.fourcc == DRM_FOURCC_NV21;
+
+	for (i = 0; i < n; i++) {
+		struct dma_buf_sync sync = { DMA_BUF_SYNC_START | DMA_BUF_SYNC_READ };
+		ioctl(f.fd[i], DMA_BUF_IOCTL_SYNC, &sync);
+	}
+	/*
+	 * The decoder may write the buffer again as soon as the picture
+	 * leaves the screen (AVS cycles eight buffers, 320 ms at 25 fps):
+	 * copy the planes in one go and convert from the copy.
+	 */
+	ysize = (size_t)f.pitch[0] * f.height;
+	csize = (size_t)f.pitch[1] * (f.height / 2);
+	copy = malloc(ysize + csize);
+	if (copy) {
+		memcpy(copy, luma, ysize);
+		memcpy(copy + ysize, chroma, csize);
+		luma = copy;
+		chroma = copy + ysize;
+	}
+	for (y = 0; y < h; y++) {
+		int sy = ct + (y << shift);
+		const unsigned char *lp = luma + (size_t)sy * f.pitch[0];
+		const unsigned char *cp = chroma + (size_t)(sy >> 1) * f.pitch[1];
+		unsigned char *out = video + (size_t)y * w * 3;
+
+		for (x = 0; x < w; x++) {
+			int sx = cl + (x << shift);
+			int cx = sx & ~1;
+			int U = cp[cx], V = cp[cx + 1];
+			int Y;
+
+			if (swap) {
+				int t = U;
+				U = V;
+				V = t;
+			}
+			if (shift)	/* box filter over the 2x2 block */
+				Y = (lp[sx] + lp[sx + 1] + lp[sx + f.pitch[0]] +
+				     lp[sx + 1 + f.pitch[0]] + 2) >> 2;
+			else
+				Y = lp[sx];
+			Y = yuv2rgbtable_y[Y];
+			/* grab keeps BGR, as the other backends */
+			out[0] = CLAMP((Y + yuv2rgbtable_ru[U]) >> 16);
+			out[1] = CLAMP((Y - yuv2rgbtable_gv[V] - yuv2rgbtable_gu[U]) >> 16);
+			out[2] = CLAMP((Y + yuv2rgbtable_bv[V]) >> 16);
+			out += 3;
+		}
+	}
+	for (i = 0; i < n; i++) {
+		struct dma_buf_sync sync = { DMA_BUF_SYNC_END | DMA_BUF_SYNC_READ };
+		ioctl(f.fd[i], DMA_BUF_IOCTL_SYNC, &sync);
+	}
+	free(copy);
+	*xres = w;
+	*yres = h;
+
+out:
+	for (i = 0; i < 2; i++) {
+		if (map[i])
+			munmap((void *)map[i], maplen[i]);
+		if (f.fd[i] >= 0)
+			close(f.fd[i]);
+	}
 }
 
 void getvideo(unsigned char *video, int *xres, int *yres)
