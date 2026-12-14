@@ -29,6 +29,7 @@ Feel free to use the code for your own projects. See LICENSE file for details.
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <inttypes.h>
 #include <sys/types.h>
@@ -1806,6 +1807,25 @@ int main(int argc, char **argv)
 					stb_type = BRCM72604VU;
 					break;
 				}
+			}
+			fclose(file);
+		}
+	}
+
+	if (stb_type == UNKNOWN)
+	{
+		/* Amlogic SM1 driver stack (GTX video capture): recognised by the
+		 * SoC (S905X3, S905D3, S905Y3), whatever the receiver model. */
+		FILE *file = fopen("/proc/stb/info/chipset", "r");
+		if (file)
+		{
+			char buf[32];
+			if (fgets(buf, sizeof(buf), file))
+			{
+				buf[strcspn(buf, "\r\n")] = '\0';
+				if (strcasecmp(buf, "s905x3") == 0 || strcasecmp(buf, "s905d3") == 0 ||
+				    strcasecmp(buf, "s905y3") == 0)
+					stb_type = GTXCOMBO;
 			}
 			fclose(file);
 		}
