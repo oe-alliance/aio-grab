@@ -4158,7 +4158,8 @@ static void getvideo_gtx(unsigned char *video, int *xres, int *yres)
 
 /*
  * dreamvideo (mainline meson-drm, WeTek Play2): DREAMVIDEO_GRAB hands out
- * the picture on the screen as dma-bufs of NV12/NV21.
+ * the picture on the screen as dma-bufs of NV12/NV21, or as packed YUYV when
+ * it comes from the deinterlacer.
  */
 struct dreamvideo_grab_frame {
 	uint64_t cookie;
@@ -4182,6 +4183,7 @@ struct dreamvideo_grab_frame {
 #define DREAMVIDEO_GRAB _IOR('o', 0xdf, struct dreamvideo_grab_frame)
 #define DREAMVIDEO_DEV "/dev/dvb/adapter0/video0"
 #define DRM_FOURCC_NV21 0x3132564e	/* 'NV21' */
+#define DRM_FOURCC_YUYV 0x56595559	/* 'YUYV' */
 
 /* 1 if the video device answers DREAMVIDEO_GRAB (a picture or none yet) */
 static int dreamvideo_grab_available(void)
@@ -4211,7 +4213,7 @@ static void getvideo_dreamvideo(unsigned char *video, int *xres, int *yres)
 	const unsigned char *map[2] = { NULL, NULL };
 	size_t maplen[2] = { 0, 0 };
 	int fd, i, n, x, y, w, h, shift;
-	int swap;
+	int swap, packed;
 	unsigned char *copy = NULL;
 	size_t ysize, csize;
 
@@ -4247,8 +4249,9 @@ static void getvideo_dreamvideo(unsigned char *video, int *xres, int *yres)
 	int cw = f.crop_width ? (int)f.crop_width : (int)f.width;
 	int ch = f.crop_height ? (int)f.crop_height : (int)f.height;
 
+	packed = f.fourcc == DRM_FOURCC_YUYV;
 	if ((size_t)f.offset[0] + (size_t)f.pitch[0] * f.height > maplen[0] ||
-	    (size_t)f.offset[1] + (size_t)f.pitch[1] * (f.height / 2) > maplen[n - 1])
+	    (!packed && (size_t)f.offset[1] + (size_t)f.pitch[1] * (f.height / 2) > maplen[n - 1]))
 		goto out;
 
 	/* the grab buffers hold 1920x1080: halve 2160p sources */
@@ -4267,7 +4270,7 @@ static void getvideo_dreamvideo(unsigned char *video, int *xres, int *yres)
 	 * copy the planes in one go and convert from the copy.
 	 */
 	ysize = (size_t)f.pitch[0] * f.height;
-	csize = (size_t)f.pitch[1] * (f.height / 2);
+	csize = packed ? 0 : (size_t)f.pitch[1] * (f.height / 2);
 	copy = malloc(ysize + csize);
 	if (copy) {
 		memcpy(copy, luma, ysize);
@@ -4284,15 +4287,24 @@ static void getvideo_dreamvideo(unsigned char *video, int *xres, int *yres)
 		for (x = 0; x < w; x++) {
 			int sx = cl + (x << shift);
 			int cx = sx & ~1;
-			int U = cp[cx], V = cp[cx + 1];
-			int Y;
+			int U, V, Y;
+
+			if (packed) {	/* Y0 U Y1 V */
+				U = lp[2 * cx + 1];
+				V = lp[2 * cx + 3];
+			} else {
+				U = cp[cx];
+				V = cp[cx + 1];
+			}
 
 			if (swap) {
 				int t = U;
 				U = V;
 				V = t;
 			}
-			if (shift)	/* box filter over the 2x2 block */
+			if (packed)
+				Y = lp[2 * sx];
+			else if (shift)	/* box filter over the 2x2 block */
 				Y = (lp[sx] + lp[sx + 1] + lp[sx + f.pitch[0]] +
 				     lp[sx + 1 + f.pitch[0]] + 2) >> 2;
 			else
