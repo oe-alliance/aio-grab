@@ -1815,9 +1815,9 @@ int main(int argc, char **argv)
 	if (stb_type == UNKNOWN)
 	{
 		/* Amlogic driver stack with the amvideocap device (GTX video
-		 * capture): recognised by the SoC (S905X3, S905D3, S905Y3 and
-		 * the AML8726-MX of the first WeTek Play), whatever the
-		 * receiver model. */
+		 * capture): recognised by the SoC (S905X3, S905D3, S905Y3,
+		 * the AML8726-MX of the first WeTek Play and the S812 of the
+		 * WeTek Core), whatever the receiver model. */
 		FILE *file = fopen("/proc/stb/info/chipset", "r");
 		if (file)
 		{
@@ -1826,7 +1826,8 @@ int main(int argc, char **argv)
 			{
 				buf[strcspn(buf, "\r\n")] = '\0';
 				if (strcasecmp(buf, "s905x3") == 0 || strcasecmp(buf, "s905d3") == 0 ||
-				    strcasecmp(buf, "s905y3") == 0 || strcasecmp(buf, "aml8726-mx") == 0)
+				    strcasecmp(buf, "s905y3") == 0 || strcasecmp(buf, "aml8726-mx") == 0 ||
+				    strcasecmp(buf, "s812") == 0)
 					stb_type = GTXCOMBO;
 			}
 			fclose(file);
