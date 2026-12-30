@@ -2583,6 +2583,9 @@ int main(int argc, char **argv)
 		}
 		if (dst_width == 720) dst_width = 0;
 		if (dst_height == 576) dst_height = 0;
+		/* The snapshot is the whole screen, the windows are in their places already. */
+		if (stb_type == HISI_3798CV200)
+			dst_left = dst_top = dst_width = dst_height = 0;
 	}
 
 	// resizing
