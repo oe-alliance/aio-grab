@@ -2379,8 +2379,8 @@ int main(int argc, char **argv)
 
 	size_t mallocsize = 1920U * 1080U;
 
-	/* The OSD of the 3798cv200 can have 2560x1440 pixels. */
-	if (e2egl_capture_available() || stb_supports_uhd_grab_buffers() || stb_type == HISI_3798CV200)
+	/* The OSD of the 3798cv200 and of the 3798mv200 can have 2560x1440 pixels. */
+	if (e2egl_capture_available() || stb_supports_uhd_grab_buffers() || stb_type == HISI_3798CV200 || stb_type == HISI_3798MV200)
 		mallocsize = E2EGL_CAPTURE_MAX_PIXELS;
 	else if (stb_type == VULCAN || stb_type == PALLAS)
 		mallocsize = 720U * 576U;
